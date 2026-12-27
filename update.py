@@ -37,23 +37,30 @@ def number(v):
         return 0
 
 ws, header_row, head = find_list()
-rows = []
+rows, skipped = [], []
+print('tabs:', values.sheetnames, '| reading:', ws.title, '| sheet rows:', ws.max_row)
 for r in ws.iter_rows(min_row=header_row + 1):
     cell = lambda k: r[head[k]]
     text = lambda k: str(cell(k).value or '').strip()
-    pos = re.match(r'#?(\d+)', text('Position'))
-    if not pos or not text('Name'):
+    pos = re.search(r'\d+', text('Position'))
+    if not text('Name'):
+        if pos:
+            skipped.append((r[0].row, text('Position')))
         continue
+    if not pos:
+        print(f'no rank number, row {r[0].row}: {text("Position")!r} {text("Name")!r}')
+    rank = int(pos[0]) if pos else (rows[-1][0] + 1 if rows else 1)
     notes = [c.comment.text.strip() for c in r if c.comment]
     skill_note = ' '.join(n for n in notes if 'Skillsets' in n[:60])
     desc = '\n'.join(n for n in notes if 'Skillsets' not in n[:60] and n != 'None')
     sk = dict(re.findall(r'(%s)[A-Za-z ]*:\s*(\d+)%%' % '|'.join(SKILLS), skill_note))
-    rows.append([int(pos[1]), text('Name'), text('Game'), text('Developer(s)'),
+    rows.append([rank, text('Name'), text('Game'), text('Developer(s)'),
                  number(cell('Skill').value), number(cell('RNG').value),
                  [f for f in FLAGS if f in head and cell(f).value in (True, 'TRUE')],
                  [int(sk.get(s, 0)) for s in SKILLS], desc,
                  link(cell('Name')), link(cell('Game'))])
 
+print(f'rows without a name: {len(skipped)} {skipped[:10]}')
 page = open(PAGE, encoding='utf-8').read()
 block = re.compile(r'(id="data">)(.*?)(</script>)', re.S)
 old = json.loads(block.search(page)[2])
